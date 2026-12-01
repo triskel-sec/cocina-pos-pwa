@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#9A3412">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mi Cocina">
+  <title>Mi Cocina - Punto de Venta</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+  <!-- NOTIFICACIÓN FLOTANTE -->
+  <div id="toast" class="toast"></div>
+
+  <!-- BARRA SUPERIOR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon">🍲</span>
+        <div style="min-width:0;">
+          <h1 class="brand-title" id="headerNombreCocina">Mi Cocina</h1>
+          <p class="brand-sub" id="headerSubtitulo">Modo listo para usar</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="sync-pill" id="syncPill" onclick="clicSincronizar()" title="Estado de conexión y sincronización">
+          🔄 Conectando...
+        </button>
+        <button class="btn-icon-top" onclick="abrirModalConfig()" title="Ajustes y Conexión">
+          ⚙️ <span class="hide-mobile">Ajustes</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- BANNERS DE INSTALACIÓN PWA O MODO SIN INTERNET -->
+  <div class="info-banner" id="bannerInstallWrap" style="display:none;">
+    <div class="banner-box banner-install">
+      <span>📲 Instala esta app en tu celular o computadora para abrirla incluso sin internet.</span>
+      <button class="btn btn-primary btn-sm" onclick="instalarPwa()">Instalar app</button>
+    </div>
+  </div>
+
+  <div class="info-banner" id="bannerOfflineWrap" style="display:none;">
+    <div class="banner-box banner-offline">
+      <span id="bannerOfflineTexto">📡 Sin internet: puedes seguir anotando comidas normalmente. Todo se subirá solo a Google Sheets cuando vuelva la señal.</span>
+      <button class="btn btn-soft btn-sm" id="btnReintentarSync" onclick="sincronizarAhora()" style="display:none;">🔄 Subir ahora</button>
+    </div>
+  </div>
+
+  <!-- NAVEGACIÓN PRINCIPAL (ARRIBA EN PC, FIJA ABAJO EN CELULAR) -->
+  <nav class="nav-tabs">
+    <div class="nav-tabs-inner">
+      <button class="nav-btn active" data-tab="anotar" onclick="cambiarTab('anotar')">
+        <span class="nav-emoji">🍽️</span>
+        <span>Anotar</span>
+      </button>
+      <button class="nav-btn" data-tab="cuentas" onclick="cambiarTab('cuentas')">
+        <span class="nav-emoji">💵</span>
+        <span>Cuentas</span>
+        <span class="nav-badge" id="badgeDeudores" style="display:none;">0</span>
+      </button>
+      <button class="nav-btn" data-tab="clientes" onclick="cambiarTab('clientes')">
+        <span class="nav-emoji">👥</span>
+        <span>Clientes</span>
+      </button>
+      <button class="nav-btn" data-tab="menu" onclick="cambiarTab('menu')">
+        <span class="nav-emoji">🥘</span>
+        <span>Menú</span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- ================================================================== -->
+    <!-- SECCIÓN 1: ANOTAR CONSUMO (POS)                                    -->
+    <!-- ================================================================== -->
+    <section id="sec-anotar" class="section active">
+      <div class="pos-layout">
+
+        <div>
+          <!-- PASO 1: PERSONA -->
+          <div class="card">
+            <div class="step-header">
+              <h2 class="step-title">
+                <span class="step-num">1</span>
+                ¿Quién está comiendo?
+              </h2>
+              <button class="btn btn-soft btn-sm" onclick="abrirModalCliente()">➕ Nuevo</button>
+            </div>
+
+            <div id="personaSeleccionadaBox" style="display:none; margin-bottom:12px;"></div>
+
+            <div id="selectorPersonaBox">
+              <div class="input-search-wrap">
+                <span class="input-search-icon">🔍</span>
+                <input
+                  type="text"
+                  id="buscarClientePos"
+                  class="input input-search"
+                  placeholder="Escribe el nombre o empresa..."
+                  oninput="renderSelectorClientes()"
+                >
+              </div>
+              <div id="gridClientesPos" class="client-grid"></div>
+            </div>
+          </div>
+
+          <!-- PASO 2: PLATILLOS -->
+          <div class="card">
+            <div class="step-header">
+              <h2 class="step-title">
+                <span class="step-num">2</span>
+                Toca lo que pidió
+              </h2>
+              <button class="btn btn-soft btn-sm" onclick="abrirModalConceptoLibre()">✏️ Otro monto</button>
+            </div>
+
+            <div id="catPillsPos" class="cat-pills"></div>
+            <div id="gridProductosPos" class="product-grid"></div>
+          </div>
+        </div>
+
+        <!-- PASO 3: TICKET + ANOTADO HOY -->
+        <div class="ticket-sticky">
+          <div class="card" id="ticketCard">
+            <div class="step-header">
+              <h2 class="step-title">
+                <span class="step-num">3</span>
+                Resumen del pedido
+              </h2>
+              <button class="btn btn-soft btn-sm" id="btnLimpiarCarrito" onclick="limpiarCarrito()" style="display:none;">🗑️ Limpiar</button>
+            </div>
+
+            <div id="ticketContenido"></div>
+
+            <div class="form-group" id="ticketNotasWrap" style="display:none; margin-top:10px;">
+              <input type="text" id="ticketNotas" class="input" placeholder="Nota opcional (ej. para llevar)">
+            </div>
+
+            <button class="btn btn-green btn-block" id="btnGuardarConsumo" onclick="guardarConsumoPos()" disabled>
+              ✅ GUARDAR EN SU CUENTA
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="flex-between" style="margin-bottom:10px;">
+              <h3 style="margin:0; font-size:18px;">🕒 Anotado hoy</h3>
+              <span class="badge badge-green" id="lblVendidoHoy">$0.00 hoy</span>
+            </div>
+            <div id="listaMovimientosHoy" class="mov-list"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECCIÓN 2: CUENTAS Y COBRO QUINCENAL POR WHATSAPP                  -->
+    <!-- ================================================================== -->
+    <section id="sec-cuentas" class="section">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">💰 Total por cobrar</div>
+          <div class="stat-value money-orange" id="statTotalPorCobrar">$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">👥 Personas con cuenta abierta</div>
+          <div class="stat-value" id="statDeudores">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">✅ Cobrado hoy</div>
+          <div class="stat-value money-green" id="statCobradoHoy">$0.00</div>
+        </div>
+      </div>
+
+      <div class="card" style="background: linear-gradient(135deg, #DCFCE7 0%, #F0FDF4 100%); border-color: #86EFAC;">
+        <div class="flex-between">
+          <div>
+            <h2 style="margin:0 0 4px; font-size:20px; color:#14532D;">📲 Cobro de Quincena por WhatsApp</h2>
+            <p style="margin:0; color:#166534; font-size:15px;">
+              Manda a cada persona su histórico exacto desde su última cuenta cerrada al 100% hasta hoy.
+            </p>
+          </div>
+          <button class="btn btn-wa" onclick="abrirModalCobroQuincenal()">
+            📲 Enviar cuentas por WhatsApp
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cat-pills" style="margin-bottom:10px; padding-bottom:4px;">
+          <button class="cat-pill active" id="filtroCuentasDeuda" onclick="setFiltroCuentas('DEUDA')">Con deuda</button>
+          <button class="cat-pill" id="filtroCuentasTodos" onclick="setFiltroCuentas('TODOS')">Todos</button>
+          <button class="cat-pill" id="filtroCuentasCero" onclick="setFiltroCuentas('CERO')">Al corriente ($0)</button>
+        </div>
+        <div class="input-search-wrap" style="margin-bottom:0;">
+          <span class="input-search-icon">🔍</span>
+          <input type="text" id="buscarCuentas" class="input input-search" placeholder="Buscar persona o empresa..." oninput="renderCuentas()">
+        </div>
+      </div>
+
+      <div id="listaCuentas" class="list-stack"></div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECCIÓN 3: CATÁLOGO DE CLIENTES                                    -->
+    <!-- ================================================================== -->
+    <section id="sec-clientes" class="section">
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0; font-size:21px;">👥 Catálogo de Clientes</h2>
+            <p style="margin:4px 0 0; color:var(--text-muted); font-size:15px;">Puedes agregar clientes incluso sin internet.</p>
+          </div>
+          <button class="btn btn-primary" onclick="abrirModalCliente()">➕ Agregar persona</button>
+        </div>
+        <div class="input-search-wrap" style="margin-bottom:0;">
+          <span class="input-search-icon">🔍</span>
+          <input type="text" id="buscarCatalogoClientes" class="input input-search" placeholder="Buscar por nombre, empresa o teléfono..." oninput="renderCatalogoClientes()">
+        </div>
+      </div>
+      <div id="listaCatalogoClientes" class="list-stack"></div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECCIÓN 4: MENÚ Y PRECIOS                                          -->
+    <!-- ================================================================== -->
+    <section id="sec-menu" class="section">
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0; font-size:21px;">🥘 Menú y Precios</h2>
+            <p style="margin:4px 0 0; color:var(--text-muted); font-size:15px;">Toca cualquier platillo para editarlo.</p>
+          </div>
+          <button class="btn btn-primary" onclick="abrirModalProducto()">➕ Agregar platillo</button>
+        </div>
+        <div class="input-search-wrap" style="margin-bottom:0;">
+          <span class="input-search-icon">🔍</span>
+          <input type="text" id="buscarCatalogoProductos" class="input input-search" placeholder="Buscar platillo o bebida..." oninput="renderCatalogoProductos()">
+        </div>
+      </div>
+      <div id="listaCatalogoProductos" class="list-stack"></div>
+    </section>
+
+  </main>
+
+  <!-- BARRA FLOTANTE PARA GUARDAR RÁPIDO EN CELULAR -->
+  <div id="mobileCheckoutBar" class="mobile-checkout-bar">
+    <div>
+      <div style="font-size:13px; color:var(--text-muted); font-weight:700;" id="mobileBarPersona">Sin cliente</div>
+      <div style="font-size:22px; font-weight:900; color:var(--green-dark);" id="mobileBarTotal">$0.00</div>
+    </div>
+    <button class="btn btn-green btn-sm" onclick="irAlTicketYGuardar()" id="mobileBarBtn">✅ Guardar</button>
+  </div>
+
+  <!-- MODAL: CONEXIÓN INICIAL CON GOOGLE SHEETS -->
+  <div id="modalConexion" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">🔗 Conectar con tu Google Sheets</h3>
+        <button class="modal-close" onclick="cerrarModal('modalConexion')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0; font-size:15px; color:var(--text-muted);">
+          Pega el enlace de tu API de Google Apps Script (termina en <code>/exec</code>) para sincronizar todos los datos con tu hoja de Google Sheets.
+        </p>
+        <div class="form-group">
+          <label class="form-label">URL de Google Apps Script (/exec)</label>
+          <input type="url" id="connApiUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Clave de acceso (solo si pusiste CLAVE_API en tu hoja)</label>
+          <input type="password" id="connClave" class="input" placeholder="Opcional (déjalo vacío si no pusiste clave)">
+        </div>
+        <div id="connStatusMsg" style="font-size:15px; font-weight:700; margin-bottom:10px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-soft btn-sm" onclick="usarModoDemoLocal()">🧪 Probar sin conectar</button>
+        <button class="btn btn-green" onclick="probarYGuardarConexion()">✅ Conectar y sincronizar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CLIENTE -->
+  <div id="modalCliente" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalClienteTitulo">➕ Nuevo Cliente</h3>
+        <button class="modal-close" onclick="cerrarModal('modalCliente')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="cliId">
+        <div class="form-group">
+          <label class="form-label">Nombre completo *</label>
+          <input type="text" id="cliNombre" class="input" placeholder="Ej. Juan Pérez">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Empresa / Nave / Área</label>
+          <input type="text" id="cliEmpresa" class="input" placeholder="Ej. Nave 4 - Calidad">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Teléfono WhatsApp (10 dígitos)</label>
+          <input type="tel" id="cliTelefono" class="input" placeholder="Ej. 8112345678">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notas (opcional)</label>
+          <input type="text" id="cliNotas" class="input" placeholder="Ej. Sin cebolla, paga por transferencia">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" onclick="cerrarModal('modalCliente')">Cancelar</button>
+        <button class="btn btn-green" onclick="guardarClienteForm()">💾 Guardar persona</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PRODUCTO -->
+  <div id="modalProducto" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalProductoTitulo">➕ Nuevo Platillo</h3>
+        <button class="modal-close" onclick="cerrarModal('modalProducto')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="prdId">
+        <div class="form-group">
+          <label class="form-label">Nombre del platillo o bebida *</label>
+          <input type="text" id="prdNombre" class="input" placeholder="Ej. Comida Corrida">
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Precio ($) *</label>
+            <input type="number" id="prdPrecio" class="input" step="0.5" min="1" placeholder="Ej. 85">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Categoría</label>
+            <select id="prdCategoria" class="select">
+              <option value="Comidas">Comidas</option>
+              <option value="Bebidas">Bebidas</option>
+              <option value="Extras">Extras</option>
+              <option value="Postres">Postres</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Dibujito (ícono)</label>
+          <input type="hidden" id="prdIcono" value="🍲">
+          <div class="emoji-picker" id="emojiPicker"></div>
+        </div>
+        <div class="form-group" id="prdActivoWrap" style="display:none;">
+          <label style="display:flex; align-items:center; gap:10px; font-size:17px; font-weight:700; cursor:pointer;">
+            <input type="checkbox" id="prdActivo" checked style="width:24px; height:24px;">
+            Mostrar este platillo en el menú
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" onclick="cerrarModal('modalProducto')">Cancelar</button>
+        <button class="btn btn-green" onclick="guardarProductoForm()">💾 Guardar platillo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONCEPTO LIBRE -->
+  <div id="modalConceptoLibre" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">✏️ Agregar otro concepto o monto</h3>
+        <button class="modal-close" onclick="cerrarModal('modalConceptoLibre')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">¿Qué fue?</label>
+          <input type="text" id="libreNombre" class="input" placeholder="Ej. Medio guisado, Tupper, Extra...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Precio ($)</label>
+          <input type="number" id="librePrecio" class="input" step="0.5" min="1" placeholder="Ej. 35">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" onclick="cerrarModal('modalConceptoLibre')">Cancelar</button>
+        <button class="btn btn-green" onclick="agregarConceptoLibre()">➕ Agregar al pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ESTADO DE CUENTA -->
+  <div id="modalEstadoCuenta" class="modal-backdrop">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="ecNombre">Estado de Cuenta</h3>
+          <div style="font-size:14px; color:var(--text-muted);" id="ecSubtitulo"></div>
+        </div>
+        <button class="modal-close" onclick="cerrarModal('modalEstadoCuenta')">✕</button>
+      </div>
+      <div class="modal-body" id="ecBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: COBRO QUINCENAL WHATSAPP -->
+  <div id="modalCobroQuincenal" class="modal-backdrop">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">📲 Enviar Cuentas por WhatsApp</h3>
+          <div style="font-size:14px; color:var(--text-muted);" id="cqSubtitulo"></div>
+        </div>
+        <button class="modal-close" onclick="cerrarModal('modalCobroQuincenal')">✕</button>
+      </div>
+      <div class="modal-body" id="cqBody"></div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" onclick="cerrarModal('modalCobroQuincenal')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AJUSTES, CONEXIÓN Y ENLACE MÁGICO -->
+  <div id="modalConfig" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">⚙️ Ajustes de la Cocina</h3>
+        <button class="modal-close" onclick="cerrarModal('modalConfig')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="card" style="background:#FFFDF9; padding:14px; margin-bottom:16px;">
+          <div class="flex-between" style="margin-bottom:8px;">
+            <b>☁️ Conexión con Google Sheets</b>
+            <button class="btn btn-soft btn-sm" onclick="cerrarModal('modalConfig'); abrirModalConexion()">Cambiar URL</button>
+          </div>
+          <div style="font-size:13.5px; color:var(--text-muted); word-break:break-all;" id="cfgResumenConexion">No conectado</div>
+          <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="copiarEnlaceMagico()">🔗 Copiar enlace para instalar en el celular</button>
+            <button class="btn btn-soft btn-sm" onclick="sincronizarAhora()">🔄 Sincronizar ahora</button>
+          </div>
+          <div class="form-hint">Manda ese enlace al WhatsApp de la señora: al abrirlo quedará conectado automáticamente a tu Google Sheet sin configurar nada.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Nombre de tu cocina</label>
+          <input type="text" id="cfgNombre" class="input" placeholder="Ej. Cocina Doña Mary">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Datos para transferencia bancaria (opcional)</label>
+          <textarea id="cfgTransferencia" class="textarea" rows="2" placeholder="Ej. BBVA CLABE 0123... a nombre de María López"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Saludo del WhatsApp</label>
+          <input type="text" id="cfgSaludo" class="input">
+          <div class="form-hint">Usa <b>{nombre}</b> y <b>{cocina}</b>.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Despedida del WhatsApp</label>
+          <input type="text" id="cfgDespedida" class="input">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Código de país para WhatsApp</label>
+          <input type="text" id="cfgPais" class="input" placeholder="52">
+        </div>
+
+        <div class="divider"></div>
+        <details>
+          <summary style="font-weight:800; cursor:pointer; font-size:15px; color:var(--text-muted);">
+            🔧 Opciones avanzadas (Webhook envío masivo 1 clic)
+          </summary>
+          <div style="margin-top:12px;">
+            <div class="form-group">
+              <label class="form-label">URL del Webhook</label>
+              <input type="url" id="cfgWebhookUrl" class="input" placeholder="https://tu-servidor/webhook/whatsapp">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Token / API Key (opcional)</label>
+              <input type="password" id="cfgWebhookToken" class="input">
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" onclick="cerrarModal('modalConfig')">Cancelar</button>
+        <button class="btn btn-green" onclick="guardarConfigForm()">💾 Guardar ajustes</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
